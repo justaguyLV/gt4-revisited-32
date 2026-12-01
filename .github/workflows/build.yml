@@ -114,7 +114,15 @@ jobs:
         run: android/fetch-sdl.sh
       - name: Build APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug 2>&1 | tee ../build.log
+      - name: Report errors
+        if: failure()
+        shell: bash
+        run: |
+          grep -nE "error:|FAILED|undefined reference|fatal error|static assertion|What went wrong" build.log | head -25 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
       # Saved from master only: a pull request's cache would be visible to that pull request alone.
       - name: Gradle cache (save)
         if: github.ref == 'refs/heads/master' && steps.gradle-cache.outputs.cache-hit != 'true'
