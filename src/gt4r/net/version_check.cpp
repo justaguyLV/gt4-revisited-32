@@ -49,7 +49,7 @@ std::string this_release_asset() {
 #elif defined(__x86_64__) || defined(_M_X64)
     constexpr bool arm64 = false;
 #else
-    return "";
+    constexpr bool arm64 = false; // 32-bit ARM: no release asset of its own
 #endif
     return release_asset(rv::this_platform(), arm64, vr);
 }
