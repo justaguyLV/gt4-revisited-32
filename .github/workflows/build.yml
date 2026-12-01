@@ -87,6 +87,8 @@ jobs:
   android:
     if: (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
     steps:
@@ -137,6 +139,14 @@ jobs:
         with:
           name: gt4r-android-debug
           path: android/app/build/outputs/apk/debug/*.apk
+      - name: Publish APK as a release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk gt4r-32bit.apk
+          gh release delete latest-32bit --yes --cleanup-tag || true
+          gh release create latest-32bit gt4r-32bit.apk --title "GT4 Revisited 32-bit (armeabi-v7a)" --notes "Debug APK, 32-bit ARM." --target master
 
   # iPhone and iPad (docs/BUILDING.md "iOS"): the app built unsigned with the Xcode generator, as a check that it builds. No
   # artifact: an unsigned app installs nowhere, and each player builds and signs their own.
