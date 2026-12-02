@@ -23,9 +23,34 @@ members), its pictures are named by strings in the program, and its place comes 
 
 The only data files are the picture pack `race_display/gt4/<REGION>/display.gpb` (the program
 builds the path `/race_display/%s/%s/display.gpb` from the constant `gt4` and the region
-folder: `US`, `GB`, `JP`, ...), the fonts of `font/system.fnt`, the race's text table
-`rtext/race<LANG>.rt2`, the course's map (`GTCM`, course slot 33), and the car's numbers from
+folder: `US`, `GB`, `JP`, ...), the fonts of `font/system.fnt` (Korea's `kr_system.fnt`) with the
+region's double-byte font for kana, kanji and hangul (`jp_race.kf`, `kr_race.kf`; none in the US and
+Europe: [menu.md](menu.md) "Drawn in the app"), the race's text table
+`rtext/race<LANG>.rt2` in the game's language, as the menus' texts (0x3AEA30 fills the name from the
+language 0x624978 holds, through 0x48EDA0's codes: Japan's `raceJP.rt2`, its pace commands and
+messages in Japanese; Korea's `raceKR.rt2`), the course's map (`GTCM`, course slot 33), and the car's numbers from
 the specification database.
+
+### In other builds
+
+Europe's program has the layout tables and the dials' faces at v1.01's addresses. Any other build's are found by
+the code that addresses them (`race::table_at`, `sim::ProgramCode`: 16 masked instructions by their hash, the one that
+builds the table's address), each table by v1.01's code first, then Japan's own where its code differs:
+
+| v1.01 | Table | Japan, SCPS-17001 v1.05 | Korea, SCKA-30001 v1.00 |
+|---|---|---|---|
+| 0x6A09A8 | the single race's common elements | 0x696E88 | 0x6A0908 |
+| 0x6A0838 | the lap times' side | 0x696D18 (its own code, 0x39B8F4) | 0x6A0798 |
+| 0x6A08F0 | the total time's side | 0x696DD0 (its own code, 0x39B8C8) | 0x6A0850 |
+| 0x6A0BA0 | mode 1 | 0x6970C8 | 0x6A0B00 |
+| 0x6A0DE0 | two players, one above the other | 0x697308 | 0x6A0D40 |
+| 0x6A0FD8 | two players side by side | 0x697500 (its own code, 0x39B830) | 0x6A0F38 |
+| 0x6A3D38 | the rev counter's faces | 0x69A1F0 | 0x6A3C98 |
+| 0x6A3C88, 0x6A3C50 | the speedometer's faces, km/h and mph | 0x69A140, 0x69A108 | 0x6A3BE8, 0x6A3BB0 |
+
+Korea's tables hold v1.01's values; its picture pack is `race_display/gt4/KR/` and its only race text table
+`rtext/raceKR.rt2`. `gt4tool tables <disc> survey` makes the sites from candidate code, and `gt4tool tables <disc>
+find` looks for a survey's sites in another disc's program.
 
 ## Screen units
 
@@ -308,7 +333,7 @@ C = 320; B = 452 (driver's views) or 464 (chase views).
 | Back plate (0x50) | `RaceTexturePanel` | `panel_base` | C, B | 336, 102 | 2, 1 |
 | Speedometer (0x6C) | `RaceOnboardSpeedmeter` | `speed_*` | C - 168, B - 100 | 130, 100 | 0, 0 |
 | Rev counter (0xC8) | `RaceOnboardTachometer` | `rev_*` | C + 168, B - 100 | 130, 100 | 1, 0 |
-| Boost gauge (0x964) | `RaceBoostmeter` | `boost` | C + 175 (+8 with a flag ❓), B - 21 | 54, 54 | 0, 1 |
+| Boost gauge (0x964) | `RaceBoostmeter` | `boost` | C + 175 (+8 with the nitrous arc), B - 21 | 54, 54 | 0, 1 |
 | Odometer (0x9C0) | `RaceOdometer` | | C - 103, B - 45 | text | 2, 1 |
 | Digital speed (0x9E8) | `RaceDigitalSpeedmeter` | | C - 2, B - 41 | text | 2, 1 |
 | Unit (0xC08) | `RaceTexturePanel` | `kmph` or `mph` | C, B - 24 | 28, 9 | 2, 1 |
@@ -345,7 +370,7 @@ The race display draws the signs, the shift lamp, the G meter and the odometer a
 (`RaceHud::Impl::draw_small_parts`); ❓ judged: the signs stay unlit (a third of their color: the
 simulation does not say when an aid works), the lamp lights past 97 % of the red line. The odometer shows the car's
 (`RaceOdometer` in "Other parts"; a run off Gran Turismo 4's rules, whole miles or kilometers of the
-race). Not drawn: the boost gauge.
+race). The boost gauge is drawn too (`RaceHud::Impl::draw_driver_panel`, "Boost gauge" below).
 
 **The G meter** (`RaceSideGravityMeter`, vf5 0x3AB240): `RaceDisplay::vf2` gives the panel (vf27 0x3A84A4, the meter's
 +0x1C) the car's follower of its lateral acceleration (F +0x560, 0x35DE20: a spring after F +0x554) x -1/9.81 (0x39E1E0),
@@ -514,8 +539,28 @@ rings only (the "km" / "mph" in their names is not a unit); the unit is the sepa
 
 ### Boost gauge
 
-`boost` (54 x 54) with the round meter's needle; value 0 .. 2.4 from the car each frame (🔎
-its unit not read). Shown when the car has a turbo (a flag from the car set at set-up).
+`boost` (54 x 54) with the round meter's needle (the table above: the pivot in the middle, r 27, 0 .. 2.4 over
+216 degrees from straight down, clockwise over the left and the top to up-right; `RaceBoostmeter`'s set-up 0x407568).
+
+- **Shown** with the panel's flag +0x1A, set when the display is set up for a car (0x39D218 through 0x3F3790): the
+  car's parameter block +0x230 (the engine block's +0xFC, the boost's cap less 1) not 0, so for a car with a
+  turbocharger (a tuned turbine kit included). The panel's draw (vf6 0x3A888C) skips the gauge without it.
+- **Place**: drawn at the x the panel keeps for it, 8 further right with the panel's flag +0x1C (the nitrous arc,
+  which reaches 22 past the plate's right edge), at the gauge's own y.
+- **Value**: each frame `RaceDisplay::vf2` (0x39E104) gives the panel (vf18 0x3A94A8, into the gauge's +0x18) the
+  car's F +0x508 (0x3446B0), the engine's intake: each step the mean of its last value and the throttle x (1 + the
+  turbo stages' boost at their lagged engine speeds, at most 1 + the cap) + (1 - the throttle) x k, with k = 0.5 less
+  rpm / 65,536, at least 0.0625 (the torque step 0x3554A0; [physics.md](../specs/physics.md)). So it reads as the
+  intake's pressure in atmospheres: about 0.5 with the throttle shut at idle, 1 at full throttle with no boost, 1 +
+  the boost above that. The face agrees: its "-" at the bottom, "0" at the left (1, a quarter turn from the
+  start) and "+" at the top.
+- ✔ The original's Nissan R390 GT1 Race Car '98 at Tsukuba in the bonnet view (reference `25-sound-cars`
+  `r390_gt1_race_car_98_tsukuba_tt.mp4`, station 2 from 110 s): idling, the needle at about 45 degrees from
+  straight down (0.5); launched, it swings over the left to the top and past it to up-right as the turbos spool.
+
+Drawn here with the dials' drawing (`draw_dial`) for the shown car with a turbocharger (`HudState::turbo` and `boost`
+from `RaceWorld::boost`: the simulation's `boost_max` and `intake`), only on the driver's views' panel: the chase
+views' small panel has no boost gauge.
 
 ### Other parts, in brief
 
@@ -605,7 +650,7 @@ name).
 | Wrong way | Status message 0x228C (320, 430 in the chase views; 320, 348 in the driver's) | The picture `GT4_meter_texture_wrongway` (32 x 32, a no-entry sign), color 0x80FFFFFF, blinking: period 0.2 s, on for 0.3 of it, rise 0.05 s, fall 0.1 s; kept up while the car goes the wrong way |
 | Other status lines | 0x228C | Text in `hn_20R`, color 0x80C8C8C8 ("AUTO DRIVE", pit messages, ...) |
 | A penalty | 0x228C | The word `Penalty` with the seconds left (0x35FC80), color 0x800000C8 (RaceDisplay::vf27); before the pit messages |
-| Replays | 0x2A6C; 0x1170 | `JP/replay` (144 x 32) at 32, 34; the logo `JP/gt_logo_mini` (188 x 50) with its right bottom corner at (604, 441), tied right |
+| Replays | 0x2A6C; 0x1170 | `JP/replay` (144 x 32) at 32, 34; the logo `JP/gt_logo_mini` (188 x 50) with its right bottom corner at (604, 441), tied right. With the replay's display on, the map, place, laps, times and meters by the options' parts, as in the race, and no REPLAY sign (camera.md "Watching a replay") |
 
 The lap-time and best-time elements blink / fade through the same helpers when a lap is
 completed (🔎 0x3A0D10, 0x3A0D78: fades of 0.15 s).

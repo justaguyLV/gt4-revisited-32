@@ -93,6 +93,9 @@ struct WorldSetup {
     int laps = 0;       // the race's laps (the pit stops' last lap; 0 a run without an end)
     int players = 1;    // the first cars are players' (two in the two-player battle), the others the computer's
     bool split_screen = false; // the two-player battle on one screen (its convertibles keep their tops up: race::open_body)
+    // The cars' showroom models (car/menu/<model>, a fitted wheel's wheel/menu/<label>) in place of their race models: Photo
+    // Travel's (docs/formats/photo.md "The car").
+    bool showroom_cars = false;
     bool computer_player = false; // the computer drivers drive the player's car too
     u8 computer_cars = 0;         // a bit a player's car (two-player battle): the computer drivers drive it (videos: `ai=1`)
     // The B-spec driver's book (menu::bspec::Book: three tables of 8 x 8) and the course's marks, which give the race's
@@ -124,6 +127,11 @@ public:
 
     // The cars back on their start places, at rest; the course's animations from their start.
     void restart();
+    // A run begins: the color animations of the course's sets, its billboards and its road reflection from their start, the
+    // start signal's timed to a start's hold of `countdown_seconds` (0: none); a race step (step() steps them itself) or a
+    // replayed one moves them on by `seconds`.
+    void begin_colors(float countdown_seconds);
+    void animate_colors(float seconds);
     // The entries' cars as a demonstration's file enters them (each its equipment, grid place, gearbox and
     // aids; sim/ai/demo_driver.h), or back as set up (empty); the world starts again.
     void set_entry_overrides(std::vector<std::optional<WorldEntry>> overrides);
@@ -148,8 +156,10 @@ public:
     const race::StartRace& start_race() const { return start_course_->race(); }
     const race::PlannedStart& start_of(size_t car) const { return starts_[car]; }
     int start_crossings(size_t car) const;
+    int start_crossings(size_t car, float course_v) const; // (at that place on the lap: a replay's first state)
     // Its backward crossings to take back first (F + 0x4B0: a pit start's, race::planned_back).
     int start_back(size_t car) const;
+    int start_back(size_t car, float course_v) const; // (at that place on the lap: a replay's first state)
     // The race's count of a car's crossings of the line, for the simulation (F +0x4AC).
     void set_back_crossings(size_t car, u8 n) {
         if (session_) session_->set_back_crossings(car, n);

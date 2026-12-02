@@ -240,6 +240,12 @@ TEST(race_display_numbers) {
     CHECK(std::fabs(race::needle_angle(0, 0, 240, 56, 276) - 146) < 1e-4f);
     CHECK(std::fabs(race::needle_angle(240, 0, 240, 56, 276) - 366) < 1e-4f);
     CHECK(std::fabs(race::needle_angle(999, 0, 240, 56, 276) - 368) < 1e-4f); // two degrees past the end at most
+    // The boost gauge: x 495-549, y 377-431 on 4:3, 8 further right beside the nitrous arc; 1 (no boost) a quarter turn
+    // from straight down, to the left.
+    r = race::place_rect(race::boost_gauge_place(false), 54, 54, false);
+    CHECK(r.x == 495 && r.y == 377 && r.w == 54 && r.h == 54);
+    CHECK(race::place_rect(race::boost_gauge_place(true), 54, 54, false).x == 503);
+    CHECK(std::fabs(race::needle_angle(1, 0, 2.4f, 0, 216) - 180) < 1e-3f);
     // The map's numbers: the middle of the course at the middle of the picture, turned.
     race::CourseMap m;
     m.image.width = 180, m.image.height = 180;
@@ -474,6 +480,17 @@ TEST(car_pose) {
     CHECK(race::wheel_turning(w, 1.0f / 60));
 }
 
+// The options' view_type and the views (0x388D40, 0x388D80): the race's first view from it, and the player's last view written
+// back into it; ours as the game's nearest view.
+TEST(drive_camera_view_type) {
+    using race::DriveCamera;
+    for (int v : DriveCamera::kViews) CHECK(DriveCamera::of_option(DriveCamera::option(v)) == v);
+    CHECK(std::string(DriveCamera::option(DriveCamera::kChase)) == "OVERLOOK" && std::string(DriveCamera::option(DriveCamera::kRoof)) == "BONNET");
+    CHECK(std::string(DriveCamera::option(DriveCamera::kInCar)) == "SUBJECTIVE" && DriveCamera::of_option("anything") == DriveCamera::kInCar);
+    CHECK(std::string(DriveCamera::option(DriveCamera::kFarChase)) == "OVERLOOK");
+    CHECK(std::string(DriveCamera::option(DriveCamera::kInCarNoMirror)) == "SUBJECTIVE" && std::string(DriveCamera::option(DriveCamera::kBumper)) == "SUBJECTIVE");
+}
+
 TEST(drive_camera) {
     race::CarSpec spec;
     race::CarState s = standing_car(spec, false);
@@ -517,6 +534,19 @@ TEST(drive_camera) {
     CHECK(!p.body_hidden && p.heard_in_car && std::fabs(p.fov - 2 * std::atan(1 / 2.0503f)) < 1e-5f);
     CHECK(cam.pose(s, body, mounts, race::DriveCamera::kFarChase, false).heard_in_car == false);
     CHECK(std::fabs(p.fovy() - 2 * std::atan(std::tan(p.fov / 2) * 0.75f)) < 1e-6f);
+    // The stick's look round the chase view: swept from behind-left to behind-right through straight down, the eye goes the
+    // short way round behind the car (never swinging back past its side), and lands in front of it.
+    cam.reset(s);
+    cam.set_stick(-0.3f, -1);
+    for (int i = 0; i < 60; ++i) cam.step(s, 1.0f / 60);
+    for (float x : {-0.1f, 0.0f, 0.1f, 0.3f}) {
+        cam.set_stick(x, -1);
+        for (int i = 0; i < 4; ++i) {
+            cam.step(s, 1.0f / 60);
+            p = cam.pose(s, body, mounts, race::DriveCamera::kChase, false);
+            CHECK(p.eye.z - body.at(2, 3) < -5); // (the car looks along -z: in front of it)
+        }
+    }
 }
 
 // Which body a race draws (car/open or car/lod): kind 2 always open; kind 1 open in a race of at most two cars on a course
