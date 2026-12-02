@@ -132,9 +132,21 @@ jobs:
       - name: Build APK
         working-directory: android
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GT4R_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GT4R_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon assembleDebug 2>&1 | tee ../build.log
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            # Release APK signed with the owner's key (the same one as the earlier 32-bit app), so updates install in place.
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            GT4R_KEYSTORE="$RUNNER_TEMP/release.p12" ./gradlew --no-daemon assembleRelease 2>&1 | tee ../build.log
+            bt=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+            "$bt/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk | grep -v '^WARNING' | grep -v 'public key\|SHA-1\|MD5'
+          else
+            ./gradlew --no-daemon assembleDebug 2>&1 | tee ../build.log
+          fi
       - name: Report errors
         if: failure()
         shell: bash
@@ -152,16 +164,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true # (an APK for testing; skipped when the account's Actions storage is full)
         with:
-          name: gt4r-android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: gt4r-android-32bit
+          path: android/app/build/outputs/apk/*/*.apk
       - name: Publish APK as a release
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk gt4r-32bit.apk
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          [ -f "$apk" ] || apk=android/app/build/outputs/apk/debug/app-debug.apk
+          cp "$apk" gt4r-32bit.apk
           gh release delete latest-32bit --yes --cleanup-tag || true
-          gh release create latest-32bit gt4r-32bit.apk --title "GT4 Revisited 32-bit (armeabi-v7a)" --notes "Debug APK, 32-bit ARM." --target master
+          gh release create latest-32bit gt4r-32bit.apk --title "GT4 Revisited 32-bit (armeabi-v7a)" --notes "32-bit ARM APK, built from upstream $(git rev-parse --short HEAD), signed with the owner's key." --target master
 
   # iPhone and iPad (docs/BUILDING.md "iOS"): the app built unsigned with the Xcode generator, as a check that it builds. No
   # artifact: an unsigned app installs nowhere, and each player builds and signs their own.
